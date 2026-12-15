@@ -35,6 +35,15 @@ npm run dev
 
 Open `http://localhost:4321`.
 
+## Subscription bot protection
+
+The site expects a Cloudflare Turnstile Managed widget, referenced by these environment variables:
+
+- `PUBLIC_TURNSTILE_SITE_KEY`
+- `TURNSTILE_SECRET_KEY`
+
+When unset and during `npm run dev`, the Cloudflare test keys are used.
+
 ## Writing Posts
 
 Add a new `src/content/blog/{YYYY-MM-DD}_{slug}.md` file (or `{YYYY-MM-DD}_{slug}/index.md`). It will later resolve to `/blog/{slug}`.
@@ -73,6 +82,7 @@ This app handles subscription, authentication, and notification all via email.
 ### New subscriber
 
 1. Alice visits the home page (`GET /`), enters `alice@email.com` and clicks "Subscribe" (`POST /subscribe(email)`)
+1. The server verifies the Turnstile token with Cloudflare before accessing subscriber records or sending email.
 1. App generates long-lived, all-purpose token
 1. App inserts to `subscribers` table: `email=normalize(alice@email.com), token={token}, active=false`
 1. App (using Resend) sends email with a confirmation link with the token. It should say something like "You're almost subscribed! Just click the link below to receive future posts in your inbox. `<Button>Confirm subscription</Button>` Don't want to subscribe? Feel free to ignore this email."

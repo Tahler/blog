@@ -2,6 +2,15 @@
 import BaseLayout from "../layouts/BaseLayout.astro";
 import Nav from "../components/Nav.astro";
 import { SITE_DESCRIPTION, SITE_TITLE } from "../consts";
+
+// Cloudflare's always-pass test key is a fallback for local development only.
+const TURNSTILE_TEST_SITE_KEY = "1x00000000000000000000AA";
+// And this test key forces interaction.
+// const TURNSTILE_TEST_SITE_KEY = "3x00000000000000000000FF";
+let turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY;
+if (!turnstileSiteKey && import.meta.env.DEV) {
+  turnstileSiteKey = TURNSTILE_TEST_SITE_KEY;
+}
 ---
 
 <BaseLayout title={SITE_TITLE} description={SITE_DESCRIPTION}>
@@ -16,12 +25,48 @@ import { SITE_DESCRIPTION, SITE_TITLE } from "../consts";
         autocomplete="email"
         required
       />
-      <button type="submit">Subscribe</button>
+      <button type="submit" disabled>Subscribe</button>
+      {
+        turnstileSiteKey ? (
+          <div
+            class="cf-turnstile"
+            data-sitekey={turnstileSiteKey}
+            data-callback="subscriptionVerified"
+            data-expired-callback="subscriptionExpired"
+            data-error-callback="subscriptionExpired"
+            data-appearance="interaction-only"
+          />
+        ) : (
+          <p>Subscriptions are temporarily unavailable.</p>
+        )
+      }
+      <noscript>Enable JavaScript to verify your subscription.</noscript>
+      <p id="verification-error" hidden>
+        Verification couldn't load. Reload the page to try again.
+      </p>
     </form>
   </main>
   <footer>
     <Nav />
   </footer>
+  <script is:inline>
+    const subscribeButton = document.querySelector(
+      'form[action="/subscribe"] button',
+    );
+    window.subscriptionVerified = () => {
+      subscribeButton.disabled = false;
+    };
+    window.subscriptionExpired = () => {
+      subscribeButton.disabled = true;
+    };
+  </script>
+  <script
+    is:inline
+    src="https://challenges.cloudflare.com/turnstile/v0/api.js"
+    async
+    defer
+    onerror="document.getElementById('verification-error').hidden = false"
+  ></script>
 </BaseLayout>
 
 <style>
@@ -63,6 +108,14 @@ import { SITE_DESCRIPTION, SITE_TITLE } from "../consts";
   form {
     width: min(100%, 30rem);
     display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    row-gap: 1rem;
+
+    .cf-turnstile,
+    noscript {
+      width: 100%;
+    }
 
     &:focus-within input {
       border-color: var(--color-action);
@@ -118,8 +171,13 @@ import { SITE_DESCRIPTION, SITE_TITLE } from "../consts";
     border-top-right-radius: 0.25rem;
     border-bottom-right-radius: 0.25rem;
 
-    &:hover,
-    &:focus {
+    &:disabled {
+      cursor: not-allowed;
+      opacity: 0.65;
+    }
+
+    &:enabled:hover,
+    &:enabled:focus {
       background: var(--color-action);
     }
   }

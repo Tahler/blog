@@ -2,7 +2,9 @@
 export const prerender = false;
 
 import PageLayout from "../layouts/PageLayout.astro";
+import { verifyTurnstile } from "../lib/turnstile";
 import {
+  InvalidEmailError,
   InvalidTokenError,
   subscriberService,
 } from "../lib/subscriber-service";
@@ -28,26 +30,54 @@ if (Astro.request.method === "GET") {
     }
   }
 
+  Astro.response.status = 400;
   title = "Invalid link";
   message =
     "The confirmation link is invalid. Return home and subscribe again to receive a fresh link.";
 } else if (Astro.request.method === "POST") {
-  const formData = await Astro.request.formData();
-  const email = String(formData.get("email") ?? "");
-
-  try {
-    const confirmationUrl = new URL("/subscribe", Astro.url);
-    await subscriberService.create(email, confirmationUrl);
-    title = "Check your email";
-    message =
-      "Check your email for a confirmation link. If you don't receive an email, you might already be a subscriber.";
-  } catch (error) {
-    console.error(error);
-    title = "Subscription failed";
-    message = "Enter an email address and try again.";
-  }
+  ({ title, message } = await handleSubscription());
 } else {
   return Astro.redirect("/");
+}
+
+async function handleSubscription() {
+  const formData = await Astro.request.formData();
+  const turnstileResponse = formData.get("cf-turnstile-response");
+  const ok = await verifyTurnstile(turnstileResponse);
+  if (!ok) {
+    Astro.response.status = 403;
+    return {
+      title: "Verification failed",
+      message: "We couldn't verify your request. Return home and try again.",
+    };
+  }
+
+  try {
+    const email = String(formData.get("email") ?? "");
+    const confirmationUrl = new URL("/subscribe", Astro.url);
+    await subscriberService.create(email, confirmationUrl);
+  } catch (error) {
+    if (error instanceof InvalidEmailError) {
+      Astro.response.status = 400;
+      return {
+        title: "Invalid email",
+        message: "Enter an email address and try again.",
+      };
+    }
+
+    console.error(error);
+    Astro.response.status = 500;
+    return {
+      title: "Subscription failed",
+      message: "Something went wrong. Please try again later.",
+    };
+  }
+
+  return {
+    title: "Check your email",
+    message:
+      "Check your email for a confirmation link. If you don't receive an email, you might already be a subscriber.",
+  };
 }
 ---
 
